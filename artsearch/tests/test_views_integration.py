@@ -836,3 +836,44 @@ def test_goatcounter_script_only_for_visitors_when_configured(code, staff, expec
         html = client.get(reverse("about")).content.decode()
 
     assert (GOATCOUNTER_SCRIPT in html) is expected
+
+
+# ---- Client IP (rate limit key) ----
+
+
+def test_client_ip_uses_x_real_ip_set_by_the_front_proxy():
+    """Prod: nginx-proxy sets X-Real-IP; X-Forwarded-For's first entry is client-written."""
+    from django.test import RequestFactory
+    from artsearch.views.views import get_client_ip
+
+    request = RequestFactory().get(
+        "/",
+        HTTP_X_REAL_IP="203.0.113.7",
+        HTTP_X_FORWARDED_FOR="1.2.3.4, 203.0.113.7, 172.18.0.2",
+        REMOTE_ADDR="172.18.0.3",
+    )
+    assert get_client_ip(None, request) == "203.0.113.7"
+
+
+def test_client_ip_ignores_x_forwarded_for_without_x_real_ip():
+    """A forged X-Forwarded-For must not change the key."""
+    from django.test import RequestFactory
+    from artsearch.views.views import get_client_ip
+
+    request = RequestFactory().get(
+        "/", HTTP_X_FORWARDED_FOR="1.2.3.4", REMOTE_ADDR="198.51.100.9"
+    )
+    assert get_client_ip(None, request) == "198.51.100.9"
+
+
+def test_client_ip_groups_ipv6_by_64_block():
+    """Addresses from one IPv6 /64 share a rate-limit key; IPv4 stays as is."""
+    from django.test import RequestFactory
+    from artsearch.views.views import get_client_ip
+
+    def ip_for(addr):
+        return get_client_ip(None, RequestFactory().get("/", HTTP_X_REAL_IP=addr))
+
+    assert ip_for("2001:db8:1:2::1") == ip_for("2001:db8:1:2:ffff::9") == "2001:db8:1:2::/64"
+    assert ip_for("2001:db8:1:3::1") != ip_for("2001:db8:1:2::1")
+    assert ip_for("203.0.113.7") == "203.0.113.7"

@@ -1,3 +1,4 @@
+import ipaddress
 import json
 import logging
 import random
@@ -63,11 +64,29 @@ LARGE_IMAGE_SIZE = 1600
 
 
 def get_client_ip(group, request):
-    """Get real client IP from X-Forwarded-For header (set by nginx proxy)."""
-    xff = request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        return xff.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    """
+    The visitor's IP, used as the key for per-IP rate limits.
+
+    On prod, requests pass through two proxies: the server's shared
+    nginx-proxy (HTTPS) and then our own nginx. nginx-proxy sets X-Real-IP to
+    the address it received the request from, replacing any value the client
+    sent, and our nginx passes it on (see nginx_config/semantic.conf), so
+    behind those proxies it can't be faked. Where nothing sets it (dev, tests)
+    a client could send its own; that's accepted, since only prod has costs.
+    X-Forwarded-For is never used: its first entry is whatever the client
+    sent, so anyone could pick a fresh IP per request and skip every limit.
+
+    IPv6 addresses are grouped by /64, the block one connection usually gets,
+    so a client can't rotate through its own addresses to skip limits.
+    """
+    ip = request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR") or ""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return ip
 
 
 def home_view(request: HttpRequest) -> HttpResponse:
