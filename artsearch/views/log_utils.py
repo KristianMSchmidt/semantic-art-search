@@ -18,12 +18,12 @@ def save_search_log(
     year_from: int | None,
     year_to: int | None,
     username: str | None = None,
-) -> None:
+) -> SearchLog:
     """
     Saves a search to the database. Filter lists should be empty when they
     cover everything.
     """
-    SearchLog.objects.create(
+    return SearchLog.objects.create(
         query=query,
         username=username,
         source=source,
@@ -82,6 +82,19 @@ def log_map_search(request: HttpRequest, query: str) -> None:
         print(f"Error logging map search query: {e}")
 
 
+def narrowing_filter_lists(
+    museums: list[str] | None, work_types: list[str] | None
+) -> tuple[list[str], list[str]]:
+    """Museum and work type filters as logged: empty when they cover everything."""
+    museums = museums or []
+    if set(museums) >= set(get_museum_slugs()):
+        museums = []
+    work_types = work_types or []
+    if set(work_types) >= set(get_work_type_names()):
+        work_types = []
+    return museums, work_types
+
+
 def log_api_search(query: str, params: dict, search_mode: str | None = None) -> None:
     """
     Saves a REST API search to the database. params is the dict from
@@ -89,12 +102,9 @@ def log_api_search(query: str, params: dict, search_mode: str | None = None) -> 
     search_mode overrides its mode (UPLOAD for image searches).
     """
     try:
-        museums = params["museums"] or []
-        if set(museums) >= set(get_museum_slugs()):
-            museums = []
-        work_types = params["work_types"] or []
-        if set(work_types) >= set(get_work_type_names()):
-            work_types = []
+        museums, work_types = narrowing_filter_lists(
+            params["museums"], params["work_types"]
+        )
         save_search_log(
             query=query,
             source=RequestSource.API,

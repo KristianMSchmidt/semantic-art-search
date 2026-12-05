@@ -8,13 +8,16 @@ class RequestSource(models.TextChoices):
     WEB = "web", "Website"
     API = "api", "REST API"
     MAP = "map", "Art map"
+    MCP = "mcp", "MCP server"
 
 
 class SearchLog(models.Model):
     """
     One row per new search (first page only), from the website, the REST
     API or the art map's search box. Searches by uploaded image have mode UPLOAD and an empty query (the
-    uploads themselves, and their Jina cost, are in ImageSearchLog). Filter
+    uploads themselves, and their Jina cost, are in ImageSearchLog). The MCP
+    server logs every search_artworks call, later pages included, since its
+    daily Jina cap is counted from these rows (see artsearch/mcp_server.py). Filter
     lists are empty when the filter covers everything; mode and filters are
     null on rows logged before they were recorded.
     """
@@ -41,6 +44,10 @@ class SearchLog(models.Model):
         default=RequestSource.WEB,
         editable=False,
     )
+
+    class Meta:
+        # The MCP server's daily cap counts today's MCP rows on every search
+        indexes = [models.Index(fields=["source", "timestamp"])]
 
     def __str__(self):
         return f"{self.query} @ {self.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"

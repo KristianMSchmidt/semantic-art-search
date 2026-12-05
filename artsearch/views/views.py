@@ -396,6 +396,7 @@ def robots_txt_view(request: HttpRequest) -> HttpResponse:
         "Disallow: /artworks/",
         "Disallow: /htmx/",
         "Disallow: /map/search/",
+        "Disallow: /mcp",
         "Disallow: /artwork/*/similar/",
         "Disallow: /artwork/*/panel/",
         f"Sitemap: {request.build_absolute_uri(reverse('sitemap-index'))}",
