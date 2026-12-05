@@ -201,6 +201,25 @@ def test_search_returns_compact_results(client, mock_search):
 
 @pytest.mark.integration
 @pytest.mark.django_db(transaction=True)
+def test_thumbnail_url_is_quoted_like_url(client, mock_search):
+    """Bucket keys hold the raw object number; both URLs must be usable as given."""
+    odd = {
+        **FORMATTED_RESULT,
+        "museum_slug": "fng",
+        "object_number": "A II 841:142/A, B",
+        "thumbnail_url": "https://example.com/fng_A II 841:142/A, B.jpg",
+    }
+    mock_search.return_value = {**SEARCH_RESULT, "results": [odd]}
+
+    result = call_tool(client, "search_artworks", query="woodblock print")
+
+    artwork = result["structuredContent"]["results"][0]
+    assert artwork["url"] == "http://testserver/artwork/fng/A%20II%20841:142/A,%20B/"
+    assert artwork["thumbnail_url"] == "https://example.com/fng_A%20II%20841:142/A,%20B.jpg"
+
+
+@pytest.mark.integration
+@pytest.mark.django_db(transaction=True)
 def test_search_passes_filters_and_swaps_reversed_years(client, mock_search):
     call_tool(
         client,

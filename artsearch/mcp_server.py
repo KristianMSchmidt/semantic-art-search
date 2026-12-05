@@ -21,6 +21,7 @@ import functools
 import logging
 import secrets
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from a2wsgi import ASGIMiddleware
 from django.core.exceptions import DisallowedHost
@@ -36,7 +37,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, StringConstraints
 
 from artsearch.models import RequestSource, SearchLog
-from artsearch.sitemaps import artwork_page_path
+from artsearch.sitemaps import URL_SAFE_CHARS, artwork_page_path
 from artsearch.src.config import config
 from artsearch.src.constants.search import MAX_QUERY_LENGTH
 from artsearch.src.constants.work_types import SEARCHABLE_WORK_TYPES
@@ -132,12 +133,18 @@ class Artwork(BaseModel):
     museum_name: str
     object_number: str
     work_types: list[str]
-    url: str = Field(description="The artwork's page on Semantic Art Search")
+    url: str = Field(
+        description="The artwork's page on Semantic Art Search, with a larger "
+        "image and similar artworks. Use this link when showing the artwork."
+    )
     thumbnail_url: str
 
 
 class ArtworkDetail(Artwork):
-    museum_page_url: str = Field(description="The artwork's page on the museum's site")
+    museum_page_url: str = Field(
+        description="The artwork's page on the museum's own site, for when the "
+        "user asks for the museum's page; otherwise link `url`"
+    )
 
 
 class ArtworkList(BaseModel):
@@ -275,7 +282,9 @@ def to_artwork(item: dict, request: HttpRequest) -> dict:
         "url": request.build_absolute_uri(
             artwork_page_path(item["museum_slug"], item["object_number"])
         ),
-        "thumbnail_url": item["thumbnail_url"],
+        # Bucket keys contain the raw object number (spaces etc.); quote it
+        # like `url` so clients that use the URL as given can fetch it.
+        "thumbnail_url": quote(item["thumbnail_url"], safe=URL_SAFE_CHARS),
     }
 
 
@@ -347,6 +356,9 @@ def search_artworks(
 
     Results are ranked by similarity; there is always a next page, so stop
     when the results stop being relevant.
+
+    When you show the user an artwork, link its `url` (its page on Semantic
+    Art Search).
     """
     request = checked_request(ctx)
     check_rate_limit(request)
@@ -377,8 +389,9 @@ def search_artworks(
 def get_artwork(
     ctx: Context, museum: MuseumParam, object_number: ObjectNumber
 ) -> ArtworkDetail:
-    """Get one artwork by museum and object number, including a link to the
-    artwork's page on the museum's own site."""
+    """Get one artwork by museum and object number. Link its `url` (its page
+    on Semantic Art Search) when showing it; `museum_page_url` is the museum's
+    own page, for when the user asks for that."""
     request = checked_request(ctx)
     check_rate_limit(request)
     qdrant = QdrantService(collection_name=config.qdrant_collection_name_app)
@@ -408,7 +421,8 @@ def find_similar_artworks(
 ) -> ArtworkList:
     """Find artworks that resemble a given artwork in meaning and appearance,
     across all seven museums (or only those in the filters). The artwork
-    itself comes first, unless the filters leave it out."""
+    itself comes first, unless the filters leave it out. When you show the
+    user an artwork, link its `url` (its page on Semantic Art Search)."""
     request = checked_request(ctx)
     check_rate_limit(request)
     year_from, year_to = year_range(year_from, year_to)
@@ -444,7 +458,8 @@ def random_artworks(
     offset: Offset = 0,
 ) -> RandomArtworks:
     """Random artworks, optionally filtered, e.g. for inspiration or to explore
-    what a museum or period holds."""
+    what a museum or period holds. When you show the user an artwork, link
+    its `url` (its page on Semantic Art Search)."""
     request = checked_request(ctx)
     check_rate_limit(request)
     seed = seed or secrets.token_hex(8)
