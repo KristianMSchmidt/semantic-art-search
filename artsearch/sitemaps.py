@@ -6,12 +6,15 @@ from django.urls import reverse
 from artsearch.models import ArtworkStats
 
 
+URL_SAFE_CHARS = "!$&'()*+,;=/~:@"  # what Django's reverse() leaves unquoted
+
+
 def artwork_page_path(museum_slug: str, object_number: str) -> str:
     """
     Same result as reverse("artwork-page", ...), with the same quoting as
     Django, but much faster: reverse() made a 10k-URL sitemap page take seconds.
     """
-    safe = "!$&'()*+,;=/~:@"  # what Django's reverse() leaves unquoted
+    safe = URL_SAFE_CHARS
     return f"/artwork/{quote(museum_slug, safe=safe)}/{quote(object_number, safe=safe)}/"
 
 
