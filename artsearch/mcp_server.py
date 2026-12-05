@@ -351,6 +351,16 @@ def search_artworks(
       instead. Use it for named subjects, people, places or events that can't
       be seen in the picture, e.g. "Napoleon", "cholera", "London".
 
+    Write the query as one short description, not a list of synonyms or
+    alternatives: "skaters on a frozen lake" works better than "winter
+    landscape, people skating, frozen lake, snow-covered trees". Leave out
+    "painting of", "depiction of" and the like. If the query names a museum,
+    a work type that `work_types` offers, or a period, set that filter
+    instead of putting it in the query. Words for a medium or technique the
+    filter doesn't offer (e.g. "woodcut", "etching") can stay in the
+    query. To try another wording, search again; to see more results for
+    the same query, use `offset`.
+
     An object number (e.g. "KMS1") or "museum:object_number" (e.g. "smk:KMS1")
     as the query returns artworks that look like that artwork.
 
