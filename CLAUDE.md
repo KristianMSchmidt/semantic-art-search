@@ -150,7 +150,7 @@ Every artwork has a shareable page at `/artwork/<museum_slug>/<object_number>/` 
 - **Object numbers can contain `/`, spaces, brackets, commas** (e.g. SMK `KKS10208/5`, MET `Burdick 218, N220.35`), so artwork routes use `<path:object_number>`, with the `similar/` routes listed before the detail/page routes (page and REST API).
 - **AI descriptions**: the page and the search popup only show an already cached description; new ones are generated on click. Never generate on page load, or crawlers would trigger OpenAI calls for every page.
 - **Sitemap**: `/sitemap.xml` (index) and `/sitemap-<section>.xml?p=N`, built from `ArtworkStats`, 10k URLs per page, cached for a day. Paths are built by `artwork_page_path()` (`artsearch/sitemaps.py`) rather than `reverse()`, which was too slow at this volume; a test keeps the two identical.
-- **robots.txt** points to the sitemap and disallows `/artworks/` (HTMX search), `/api/`, `/htmx/` and `/map/search/` so crawlers don't spend Jina API calls, plus the `similar/` and `panel/` fragments of artwork pages.
+- **robots.txt** points to the sitemap and disallows `/artworks/` (HTMX search), `/api/`, `/htmx/`, `/map/search/` and `/mcp` so crawlers don't spend Jina API calls, plus the `similar/` and `panel/` fragments of artwork pages.
 
 ## Art Map
 
@@ -174,7 +174,15 @@ JSON API at `/api/`. Code in `artsearch/api/views.py` and `artsearch/api/urls.py
 
 Search, similar, and random endpoints are **rate-limited** (30/min, 200/hour per IP).
 
-New searches (first page only) from the website, the API (`/api/search/`, `/api/search/image/`) and the art map's search box are logged in `SearchLog` with mode, narrowing filters, year range and `source` (`web`/`api`/`map`). Image searches use mode `upload` and an empty query; `ImageSearchLog` separately records each upload and its Jina cost. Similar and random requests aren't logged.
+New searches (first page only) from the website, the API (`/api/search/`, `/api/search/image/`) and the art map's search box are logged in `SearchLog` with mode, narrowing filters, year range and `source` (`web`/`api`/`map`; `mcp` for the MCP server, which logs every page). Image searches use mode `upload` and an empty query; `ImageSearchLog` separately records each upload and its Jina cost. Similar and random requests aren't logged.
+
+## MCP Server
+
+`/mcp` serves an MCP server so AI assistants can search the collection (`artsearch/mcp_server.py`, #175). Tools: `search_artworks`, `get_artwork`, `find_similar_artworks`, `random_artworks`, calling the same service functions as the REST API and returning compact typed results (no `museum_db_id`/`api_url`, no images, only URLs).
+
+- **In-process**: the `mcp` SDK's ASGI app, wrapped for WSGI with `a2wsgi` and routed to by `mcp_router()` in `djangoconfig/wsgi.py`, so `/mcp` bypasses Django's middleware. Stateless, plain JSON, POST only (a GET would hold prod's single worker). Details in the module docstring and comments.
+- **Cost**: only `search_artworks` can call Jina. Every call (later pages too) is logged in `SearchLog` with source `mcp` and counts towards `MCP_DAILY_SEARCH_CAP` (1000 per UTC day, site-wide). All tools share an MCP-only per-IP limit (60/min, 600/hour), higher than the API's because hosted connectors share a few IPs. Over a limit, tools return an error the assistant can show, not HTTP 429.
+- Try it on dev: `claude mcp add --transport http art-dev http://localhost:8000/mcp`.
 
 ## Coding Conventions
 

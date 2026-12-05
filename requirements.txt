@@ -24,6 +24,10 @@ openai==1.59.7
 python-dotenv==1.1.1
 xmltodict==0.14.2
 
+# MCP server for AI assistants (#175; a2wsgi runs its ASGI app under gunicorn)
+mcp==2.3.0
+a2wsgi==1.10.11
+
 # Web Server
 gunicorn==23.0.0
 

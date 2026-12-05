@@ -13,4 +13,9 @@ from django.core.wsgi import get_wsgi_application
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'djangoconfig.settings')
 
-application = get_wsgi_application()
+django_application = get_wsgi_application()
+
+# /mcp goes to the MCP server (imported after Django setup); see artsearch/mcp_server.py
+from artsearch.mcp_server import mcp_router  # noqa: E402
+
+application = mcp_router(django_application)
