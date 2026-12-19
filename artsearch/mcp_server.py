@@ -171,6 +171,11 @@ mcp = MCPServer(
         "result has a `url` to the artwork's page on semantic-art-search.com: "
         "link it when you show the user an artwork."
     ),
+    # No `subscriptions/listen` (protocol 2026-07-28): the SDK always answers it
+    # with a notification stream that never ends, even with json_response=True,
+    # and Claude Code opens one on connect, so each connection held prod's single
+    # sync worker until the gunicorn timeout. Our tools never change anyway.
+    subscriptions=False,
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)

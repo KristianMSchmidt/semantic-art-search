@@ -180,7 +180,7 @@ New searches (first page only) from the website, the API (`/api/search/`, `/api/
 
 `/mcp` serves an MCP server so AI assistants can search the collection (`artsearch/mcp_server.py`, #175). Tools: `search_artworks`, `get_artwork`, `find_similar_artworks`, `random_artworks`, calling the same service functions as the REST API and returning compact typed results (no `museum_db_id`/`api_url`, no images, only URLs).
 
-- **In-process**: the `mcp` SDK's ASGI app, wrapped for WSGI with `a2wsgi` and routed to by `mcp_router()` in `djangoconfig/wsgi.py`, so `/mcp` bypasses Django's middleware. Stateless, plain JSON, POST only (a GET would hold prod's single worker). Details in the module docstring and comments.
+- **In-process**: the `mcp` SDK's ASGI app, wrapped for WSGI with `a2wsgi` and routed to by `mcp_router()` in `djangoconfig/wsgi.py`, so `/mcp` bypasses Django's middleware. Stateless, plain JSON, POST only, no `subscriptions/listen` (a GET or a listen stream never ends, so either would hold prod's single worker until the gunicorn timeout and take the whole site down). Details in the module docstring and comments.
 - **Cost**: only `search_artworks` can call Jina. Every call (later pages too) is logged in `SearchLog` with source `mcp` and counts towards `MCP_DAILY_SEARCH_CAP` (1000 per UTC day, site-wide). All tools share an MCP-only per-IP limit (60/min, 600/hour), higher than the API's because hosted connectors share a few IPs. Over a limit, tools return an error the assistant can show, not HTTP 429.
 - Try it on dev: `claude mcp add --transport http art-dev http://localhost:8000/mcp`.
 
