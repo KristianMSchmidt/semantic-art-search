@@ -7,6 +7,7 @@ Tool calls run in the MCP SDK's own threads, which use their own database
 connections, hence django_db(transaction=True) wherever a tool touches the DB.
 """
 
+import threading
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -113,6 +114,47 @@ def test_get_is_refused(client):
     response = client.get("/mcp")
     assert response.status_code == 405
     assert response.headers["allow"] == "POST"
+
+
+@pytest.mark.integration
+def test_subscriptions_listen_is_refused_not_streamed(client):
+    """
+    Claude Code opens a `subscriptions/listen` stream on connect (protocol
+    2026-07-28). The SDK serves it as a never-ending event stream, which held
+    prod's only worker until the gunicorn timeout, so it must be refused, and
+    the server must not advertise change notifications.
+    """
+    version = "2026-07-28"
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+
+    def post(method: str, params: dict) -> httpx.Response:
+        return client.post(
+            "/mcp",
+            headers={**HEADERS, "mcp-protocol-version": version, "mcp-method": method},
+            json={"jsonrpc": "2.0", "id": 1, "method": method,
+                  "params": {**params, "_meta": meta}},
+        )
+
+    capabilities = post("server/discover", {}).json()["result"]["capabilities"]
+    assert capabilities["tools"]["listChanged"] is False
+    assert capabilities["resources"]["subscribe"] is False
+
+    # In a daemon thread, so a regression fails the test instead of hanging it
+    responses: list[httpx.Response] = []
+    thread = threading.Thread(
+        target=lambda: responses.append(
+            post("subscriptions/listen", {"notifications": {"toolsListChanged": True}})
+        ),
+        daemon=True,
+    )
+    thread.start()
+    thread.join(timeout=10)
+    assert responses, "subscriptions/listen did not return (endless stream)"
+    assert responses[0].json()["error"]["code"] == -32601  # Method not found
 
 
 @pytest.mark.integration
